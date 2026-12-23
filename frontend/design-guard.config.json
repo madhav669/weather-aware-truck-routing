@@ -1,0 +1,43 @@
+{
+  "tokens": {
+    "colors": {
+      "m3-surface": "#eef4f6",
+      "m3-surface-low": "#f4f8f9",
+      "m3-surface-container": "#ffffff",
+      "m3-surface-high": "#e4eef1",
+      "m3-brand-header": "#0b3948",
+      "m3-brand-cyan": "#7bdff2",
+      "m3-brand-ice": "#d4edf2",
+      "m3-brand-muted": "#b7d9e0",
+      "m3-outline": "#cfdce0",
+      "m3-outline-strong": "#9eb9c2",
+      "m3-on-surface": "#132a33",
+      "m3-on-surface-variant": "#4f6770",
+      "m3-primary": "#0f6b8a",
+      "m3-on-primary": "#ffffff",
+      "m3-primary-container": "#dff0f5",
+      "m3-tertiary": "#137333",
+      "m3-spotter-coral": "#ee675c",
+      "error-container": "#fce8e6",
+      "error-outline": "#f5c2c0",
+      "risk-low": "#1e8e3e",
+      "risk-moderate": "#b06000",
+      "risk-high": "#e8710a",
+      "risk-severe": "#d93025",
+      "risk-no-travel": "#c2185b"
+    }
+  },
+  "disabledRules": [
+    "ds/no-raw-element",
+    "tailwind/no-arbitrary-value"
+  ],
+  "severityOverrides": {
+    "a11y/input-label": "error",
+    "token/no-hardcoded-color": "error"
+  },
+  "ignorePaths": [
+    "node_modules",
+    "dist",
+    "build"
+  ]
+}

@@ -1,0 +1,389 @@
+import { AlertTriangle, Check, Navigation, X } from "lucide-react";
+import { LocationAutocomplete } from "./LocationAutocomplete";
+import { SpotterLogo } from "./SpotterLogo";
+import { Badge, Button, EmptyState, RouteCardSkeleton } from "./ui";
+import type { AnalyzedRoute, LocationPoint } from "../types";
+import { RISK_COLORS } from "../types";
+
+export interface DemoPreset {
+  name: string;
+  origin: LocationPoint;
+  destination: LocationPoint;
+}
+
+export const DEMO_PRESETS: DemoPreset[] = [
+  {
+    name: "Denver → Chicago",
+    origin: { label: "Denver, Colorado, United States", lat: 39.7392, lon: -104.9903 },
+    destination: { label: "Chicago, Illinois, United States", lat: 41.8781, lon: -87.6298 },
+  },
+  {
+    name: "Minneapolis → KC",
+    origin: { label: "Minneapolis, Minnesota, United States", lat: 44.9778, lon: -93.265 },
+    destination: { label: "Kansas City, Missouri, United States", lat: 39.0997, lon: -94.5786 },
+  },
+  {
+    name: "Seattle → Salt Lake",
+    origin: { label: "Seattle, Washington, United States", lat: 47.6062, lon: -122.3321 },
+    destination: { label: "Salt Lake City, Utah, United States", lat: 40.7608, lon: -111.891 },
+  },
+];
+
+const LOAD_PRESETS = [
+  { label: "Empty", value: 0 },
+  { label: "25k", value: 25000 },
+  { label: "35k", value: 35000 },
+  { label: "45k", value: 45000 },
+];
+
+const INTERVALS: (10 | 25 | 50)[] = [10, 25, 50];
+
+interface ControlPanelProps {
+  origin: LocationPoint | null;
+  destination: LocationPoint | null;
+  departureLocal: string;
+  loadWeightLb: number;
+  intervalMiles: 10 | 25 | 50;
+  loading: boolean;
+  error: string | null;
+  routes: AnalyzedRoute[];
+  selectedRouteId: string | null;
+  onOriginChange: (loc: LocationPoint | null) => void;
+  onDestinationChange: (loc: LocationPoint | null) => void;
+  onDepartureChange: (val: string) => void;
+  onLoadWeightChange: (val: number) => void;
+  onIntervalChange: (val: 10 | 25 | 50) => void;
+  onAnalyze: () => void;
+  onApplyPreset: (preset: DemoPreset) => void;
+  onSelectRoute: (routeId: string) => void;
+  onCloseMobile?: () => void;
+}
+
+function formatDuration(seconds: number): string {
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.round((seconds % 3600) / 60);
+  return `${hrs}h ${mins.toString().padStart(2, "0")}m`;
+}
+
+export function ControlPanel({
+  origin,
+  destination,
+  departureLocal,
+  loadWeightLb,
+  intervalMiles,
+  loading,
+  error,
+  routes,
+  selectedRouteId,
+  onOriginChange,
+  onDestinationChange,
+  onDepartureChange,
+  onLoadWeightChange,
+  onIntervalChange,
+  onAnalyze,
+  onApplyPreset,
+  onSelectRoute,
+  onCloseMobile,
+}: ControlPanelProps) {
+  const canAnalyze = Boolean(origin && destination) && !loading;
+
+  return (
+    <aside className="flex h-full w-full flex-col overflow-y-auto border-r border-[var(--m3-outline)] bg-[var(--m3-surface-low)] md:w-[372px] md:shrink-0">
+      {/* Brand Header */}
+      <div className="flex items-center justify-between bg-[var(--m3-brand-header)] px-5 py-3.5 text-[var(--m3-brand-on-header)]">
+        <SpotterLogo inverted />
+        {onCloseMobile && (
+          <Button
+            variant="ghost"
+            iconOnly
+            onClick={onCloseMobile}
+            className="text-white/80 hover:bg-white/10 hover:text-white md:hidden"
+            aria-label="Close panel"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      {/* Trip Inputs Section */}
+      <div className="space-y-3.5 px-5 pb-5 pt-4">
+        <div className="flex flex-wrap gap-1.5">
+          {DEMO_PRESETS.map((preset) => (
+            <Button
+              key={preset.name}
+              variant="secondary"
+              size="sm"
+              onClick={() => onApplyPreset(preset)}
+              className="font-medium"
+            >
+              {preset.name}
+            </Button>
+          ))}
+        </div>
+
+        <LocationAutocomplete
+          label="Origin"
+          placeholder="Search city or address"
+          value={origin}
+          onChange={onOriginChange}
+          dotColor="var(--risk-low)"
+        />
+
+        <LocationAutocomplete
+          label="Destination"
+          placeholder="Search city or address"
+          value={destination}
+          onChange={onDestinationChange}
+          dotColor="var(--m3-spotter-coral)"
+        />
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
+            Departure
+          </label>
+          <input
+            type="datetime-local"
+            aria-label="Departure date and time"
+            value={departureLocal}
+            onChange={(e) => onDepartureChange(e.target.value)}
+            className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-container)] px-3 text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)] [color-scheme:light]"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
+              Load weight (lb)
+            </label>
+            <input
+              type="number"
+              aria-label="Load weight in pounds"
+              min={0}
+              max={120000}
+              step={1000}
+              value={loadWeightLb}
+              onChange={(e) => onLoadWeightChange(Math.max(0, Number(e.target.value) || 0))}
+              className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-high)] px-3 font-mono text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
+              Interval
+            </label>
+            <div className="grid min-h-[42px] grid-cols-3 rounded-full bg-[var(--m3-surface-high)] p-1 ring-1 ring-inset ring-[var(--m3-outline)]">
+              {INTERVALS.map((mi) => (
+                <button
+                  key={mi}
+                  type="button"
+                  onClick={() => onIntervalChange(mi)}
+                  className={`rounded-full text-[11px] font-medium transition-colors ${
+                    intervalMiles === mi
+                      ? "bg-[var(--m3-primary-container)] text-[var(--m3-primary)]"
+                      : "text-[var(--m3-on-surface-variant)] hover:text-[var(--m3-on-surface)]"
+                  }`}
+                >
+                  {mi} mi
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Load Weight Filter Chips */}
+        <div className="grid grid-cols-4 gap-1.5">
+          {LOAD_PRESETS.map((p) => (
+            <Button
+              key={p.label}
+              variant="secondary"
+              active={loadWeightLb === p.value}
+              size="sm"
+              onClick={() => onLoadWeightChange(p.value)}
+              className="font-medium"
+            >
+              {p.label}
+            </Button>
+          ))}
+        </div>
+
+        {loadWeightLb > 40000 && (
+          <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Active rule: 35–44 mph → Severe; 45–54 mph → No Travel</span>
+          </p>
+        )}
+        {loadWeightLb > 30000 && loadWeightLb <= 40000 && (
+          <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Active rule: 45–54 mph wind escalates to No Travel</span>
+          </p>
+        )}
+
+        <Button
+          variant="primary"
+          size="md"
+          fullWidth
+          loading={loading}
+          disabled={!canAnalyze}
+          onClick={onAnalyze}
+        >
+          {!loading && <Navigation className="h-4 w-4" />}
+          {loading ? "Analyzing routes…" : "Analyze Weather & Routes"}
+        </Button>
+
+        {error && (
+          <div className="rounded-xl bg-[#fce8e6] px-3.5 py-2.5 text-xs text-[var(--risk-severe)] ring-1 ring-[#f5c2c0]">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* Route Options (Skeleton / Empty / Results states) */}
+      <div className="flex-1 space-y-2 border-t border-[var(--m3-outline)] px-4 py-4">
+        {loading ? (
+          <>
+            <div className="px-1 pb-1 text-xs font-semibold text-[var(--m3-on-surface-variant)]">
+              Fetching 3 routes &amp; weather…
+            </div>
+            <RouteCardSkeleton count={3} />
+          </>
+        ) : routes.length === 0 ? (
+          <EmptyState
+            title="Select a trip corridor"
+            description="Choose an origin and destination above, or tap a quick corridor preset to compare weather risk across 3 routes."
+          />
+        ) : (
+          <>
+            <div className="flex items-center justify-between px-1 pb-1">
+              <h2 className="text-xs font-semibold text-[var(--m3-on-surface-variant)]">
+                Route Options ({routes.length})
+              </h2>
+              <span className="text-[11px] text-[var(--m3-on-surface-variant)]">
+                Select to compare
+              </span>
+            </div>
+
+            {routes.map((route) => {
+              const selected = route.id === selectedRouteId;
+              const s = route.risk_summary;
+              const total = Math.max(route.distance_miles, 1);
+
+              const segments = [
+                { key: "low", miles: s.low_miles, color: RISK_COLORS.low },
+                { key: "moderate", miles: s.moderate_miles, color: RISK_COLORS.moderate },
+                { key: "high", miles: s.high_miles, color: RISK_COLORS.high },
+                { key: "severe", miles: s.severe_miles, color: RISK_COLORS.severe },
+                { key: "no_travel", miles: s.no_travel_miles, color: RISK_COLORS.no_travel },
+              ];
+
+              return (
+                <button
+                  key={route.id}
+                  type="button"
+                  onClick={() => onSelectRoute(route.id)}
+                  className={`relative block w-full overflow-hidden rounded-2xl border p-3.5 text-left transition-all ${
+                    selected
+                      ? "border-[var(--m3-primary)]/45 bg-[var(--m3-primary-container)] shadow-sm"
+                      : "border-[var(--m3-outline)] bg-[var(--m3-surface-container)] hover:border-[var(--m3-outline-strong)]"
+                  }`}
+                >
+                  <span
+                    className="absolute bottom-0 left-0 top-0 w-1"
+                    style={{ backgroundColor: route.color, opacity: selected ? 1 : 0.45 }}
+                  />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: route.color }}
+                      />
+                      <span className="text-sm font-semibold text-[var(--m3-on-surface)]">
+                        {route.name}
+                      </span>
+                      {route.is_recommended && (
+                        <Badge tone="success">
+                          <Check className="h-2.5 w-2.5" />
+                          Recommended
+                        </Badge>
+                      )}
+                    </div>
+                    <Badge tone="custom" color={RISK_COLORS[s.max_risk_key]}>
+                      {s.max_risk_label}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-2 flex items-baseline gap-2.5 text-[13px]">
+                    <span className="font-semibold text-[var(--m3-on-surface)]">
+                      {formatDuration(route.duration_seconds)}
+                    </span>
+                    <span className="font-mono text-xs text-[var(--m3-on-surface-variant)]">
+                      {route.distance_miles.toFixed(0)} mi
+                    </span>
+                    <span className="ml-auto font-mono text-[11px] text-[var(--m3-on-surface-variant)]">
+                      avg {s.avg_risk_score.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--m3-surface)]">
+                    {segments.map(
+                      (seg) =>
+                        seg.miles > 0 && (
+                          <div
+                            key={seg.key}
+                            style={{
+                              width: `${(seg.miles / total) * 100}%`,
+                              backgroundColor: seg.color,
+                            }}
+                            title={`${seg.key}: ${seg.miles} mi`}
+                          />
+                        )
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-[var(--m3-on-surface-variant)]">
+                    {s.no_travel_miles > 0 && (
+                      <span className="font-semibold text-[var(--risk-no-travel)]">
+                        No travel {s.no_travel_miles} mi
+                      </span>
+                    )}
+                    <span className={s.severe_miles > 0 ? "text-[var(--risk-severe)]" : ""}>
+                      Sev {s.severe_miles}
+                    </span>
+                    <span className={s.high_miles > 0 ? "text-[var(--risk-high)]" : ""}>
+                      High {s.high_miles}
+                    </span>
+                    <span>Mod {s.moderate_miles}</span>
+                  </div>
+
+                  <p className="mt-1.5 text-[11px] text-[var(--m3-on-surface-variant)]">
+                    {route.recommendation_reason}
+                  </p>
+                </button>
+              );
+            })}
+          </>
+        )}
+      </div>
+
+      {/* Subtle footer legend */}
+      <div className="mt-auto border-t border-[var(--m3-outline)] px-5 py-3">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--m3-on-surface-variant)]">
+          {(
+            [
+              ["Low", RISK_COLORS.low],
+              ["Mod", RISK_COLORS.moderate],
+              ["High", RISK_COLORS.high],
+              ["Severe", RISK_COLORS.severe],
+              ["No Travel", RISK_COLORS.no_travel],
+            ] as const
+          ).map(([label, color]) => (
+            <span key={label} className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}
