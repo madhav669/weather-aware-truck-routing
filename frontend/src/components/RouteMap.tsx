@@ -8,6 +8,9 @@ import type {
 } from "../types";
 import { RISK_COLORS, SPOTTER_MAP_COLORS } from "../types";
 
+// Explicitly point MapLibre 6 to the self-contained worker served from /public
+maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+
 interface RouteMapProps {
   routes: AnalyzedRoute[];
   selectedRouteId: string | null;
