@@ -257,7 +257,7 @@ export function ControlPanel({
         </Button>
 
         {error && (
-          <div className="rounded-xl bg-[#fce8e6] px-3.5 py-2.5 text-xs text-[var(--risk-severe)] ring-1 ring-[#f5c2c0]">
+          <div className="break-words rounded-xl bg-[#fce8e6] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--risk-severe)] ring-1 ring-[#f5c2c0]">
             {error}
           </div>
         )}
