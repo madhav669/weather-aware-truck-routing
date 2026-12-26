@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -30,14 +31,16 @@ from routing.risk import (
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "SpotterWeatherAwareTruckRouting/1.0 (https://github.com/spotter-assessment)"
+USER_AGENT = "SpotterWeatherAwareTruckRouting/1.0 (https://github.com/madhav669/weather-aware-truck-routing)"
 PHOTON_URL = "https://photon.komoot.io/api/"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OSRM_BASE_URL = "https://router.project-osrm.org/route/v1/driving"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+MET_NO_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
 
 CM_TO_INCHES = 1.0 / 2.54
 MM_TO_INCHES = 1.0 / 25.4
+MS_TO_MPH = 2.23693629
 
 
 def _cache_key(prefix: str, payload: str) -> str:
@@ -277,24 +280,93 @@ def _friendly_weather_error(exc: Exception) -> str:
     return "Weather forecast service is temporarily unavailable. Please try again."
 
 
+def _fetch_met_no_point(lat: float, lon: float) -> dict[str, Any]:
+    """Fetch and normalize hourly weather from MET Norway (zero-key global fallback)."""
+    resp = requests.get(
+        MET_NO_URL,
+        params={"lat": f"{lat:.3f}", "lon": f"{lon:.3f}"},
+        headers={"User-Agent": USER_AGENT},
+        timeout=12,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    timeseries = payload.get("properties", {}).get("timeseries", [])
+    if not timeseries:
+        raise RuntimeError("MET Norway returned empty timeseries.")
+
+    times: list[str] = []
+    wind_mph: list[float] = []
+    gusts_mph: list[float] = []
+    rain_in_hr: list[float] = []
+    snow_in_hr: list[float] = []
+    temp_f: list[float] = []
+
+    for entry in timeseries:
+        t = entry.get("time", "")
+        # Normalize ISO timestamp to match Open-Meteo format ("YYYY-MM-DDTHH:MM")
+        times.append(t[:16])
+        data = entry.get("data", {})
+        inst = data.get("instant", {}).get("details", {})
+        w_ms = float(inst.get("wind_speed") or 0.0)
+        g_ms = float(inst.get("wind_speed_of_gust") or w_ms * 1.25)
+        t_c = float(inst.get("air_temperature") or 10.0)
+
+        next1 = data.get("next_1_hours", {})
+        next6 = data.get("next_6_hours", {})
+        precip_mm = float(next1.get("details", {}).get("precipitation_amount") or 0.0)
+        if precip_mm == 0.0 and not next1:
+            precip_mm = float(next6.get("details", {}).get("precipitation_amount") or 0.0) / 6.0
+        symbol = str(
+            next1.get("summary", {}).get("symbol_code")
+            or next6.get("summary", {}).get("symbol_code")
+            or ""
+        ).lower()
+
+        is_snow = "snow" in symbol or "sleet" in symbol or t_c <= 0.0
+        precip_in = precip_mm * MM_TO_INCHES
+
+        wind_mph.append(round(w_ms * MS_TO_MPH, 2))
+        gusts_mph.append(round(g_ms * MS_TO_MPH, 2))
+        rain_in_hr.append(0.0 if is_snow else round(precip_in, 3))
+        # Use conservative 10:1 snow-to-liquid ratio when falling as snow
+        snow_in_hr.append(round(precip_in * 10.0, 3) if (is_snow and precip_in > 0) else 0.0)
+        temp_f.append(round(t_c * 9.0 / 5.0 + 32.0, 1))
+
+    return {
+        "times": times,
+        "wind_mph": wind_mph,
+        "gusts_mph": gusts_mph,
+        "rain_in_hr": rain_in_hr,
+        "snow_in_hr": snow_in_hr,
+        "temp_f": temp_f,
+    }
+
+
+def _fetch_met_no_chunk(chunk: list[tuple[float, float]]) -> list[dict[str, Any]]:
+    """Fetch a chunk of coordinates from MET Norway concurrently."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(_fetch_met_no_point, lat, lon) for lat, lon in chunk]
+        return [f.result() for f in futures]
+
+
 def fetch_open_meteo_batch(
     coords_lat_lon: list[tuple[float, float]],
     start_date: str,
     end_date: str,
     batch_size: int = 80,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], str]:
     """Fetch hourly weather for many (lat, lon) points efficiently with deduplication & caching.
 
-    Rounds coordinates to ~0.15° (~10 mi) for deduplication so shared corridor points
-    across routes + heatmap grid are only fetched once from Open-Meteo, drastically
-    reducing rate-limit (429) risk on shared hosting IPs.
+    Uses Open-Meteo as primary provider and automatically falls back to MET Norway
+    (`api.met.no`, zero-key global) when Open-Meteo rate-limits (429) a shared host IP.
+    Returns (list_of_series, source_label).
     """
     if not coords_lat_lon:
-        return []
+        return [], "Open-Meteo Hourly Forecast"
 
-    # Map each input coordinate to a deduplicated ~0.15° weather bucket
+    # Map each input coordinate to a deduplicated ~0.25° (~15 mi) weather bucket
     def _bucket(lat: float, lon: float) -> tuple[float, float]:
-        return (round(lat * 6.0) / 6.0, round(lon * 6.0) / 6.0)
+        return (round(lat * 4.0) / 4.0, round(lon * 4.0) / 4.0)
 
     buckets: list[tuple[float, float]] = [_bucket(lat, lon) for lat, lon in coords_lat_lon]
     unique_buckets: list[tuple[float, float]] = list(dict.fromkeys(buckets))
@@ -311,68 +383,72 @@ def fetch_open_meteo_batch(
         else:
             missing_buckets.append(b)
 
+    used_fallback = False
+    open_meteo_rate_limited = False
+
     for i in range(0, len(missing_buckets), batch_size):
         chunk = missing_buckets[i : i + batch_size]
-        lat_str = ",".join(f"{lat:.3f}" for lat, _ in chunk)
-        lon_str = ",".join(f"{lon:.3f}" for _, lon in chunk)
+        normalized: list[dict[str, Any]] | None = None
 
-        params = {
-            "latitude": lat_str,
-            "longitude": lon_str,
-            "hourly": "wind_speed_10m,wind_gusts_10m,rain,snowfall,temperature_2m",
-            "wind_speed_unit": "mph",
-            "precipitation_unit": "inch",
-            "temperature_unit": "fahrenheit",
-            "timezone": "UTC",
-            "start_date": start_date,
-            "end_date": end_date,
-        }
+        if not open_meteo_rate_limited:
+            lat_str = ",".join(f"{lat:.3f}" for lat, _ in chunk)
+            lon_str = ",".join(f"{lon:.3f}" for _, lon in chunk)
+            params = {
+                "latitude": lat_str,
+                "longitude": lon_str,
+                "hourly": "wind_speed_10m,wind_gusts_10m,rain,snowfall,temperature_2m",
+                "wind_speed_unit": "mph",
+                "precipitation_unit": "inch",
+                "temperature_unit": "fahrenheit",
+                "timezone": "UTC",
+                "start_date": start_date,
+                "end_date": end_date,
+            }
 
-        payload = None
-        last_exc: Exception | None = None
-        for attempt in range(2):
             try:
                 resp = requests.get(
                     OPEN_METEO_URL,
                     params=params,
                     headers={"User-Agent": USER_AGENT},
-                    timeout=18,
+                    timeout=14,
                 )
-                if resp.status_code == 429 and attempt == 0:
-                    logger.warning("Open-Meteo returned 429; backing off briefly before retry.")
-                    time.sleep(1.5)
-                    continue
-                resp.raise_for_status()
-                payload = resp.json()
-                break
+                if resp.status_code == 429:
+                    logger.warning(
+                        "Open-Meteo returned 429 (shared IP rate limit); switching to MET Norway fallback."
+                    )
+                    open_meteo_rate_limited = True
+                else:
+                    resp.raise_for_status()
+                    payload = resp.json()
+                    items = payload if isinstance(payload, list) else [payload]
+                    if len(items) == len(chunk):
+                        cand = [_normalize_hourly_series(item) for item in items]
+                        if all(s["times"] and s["wind_mph"] for s in cand):
+                            normalized = cand
             except Exception as exc:
-                last_exc = exc
-                logger.warning("Open-Meteo batch request failed (attempt %d): %s", attempt + 1, exc)
-                if attempt == 0 and isinstance(exc, (requests.Timeout, requests.ConnectionError)):
-                    time.sleep(1.0)
-                    continue
-                break
+                logger.warning("Open-Meteo batch failed (%s); switching to MET Norway fallback.", exc)
+                open_meteo_rate_limited = True
 
-        if payload is None:
-            raise RuntimeError(_friendly_weather_error(last_exc or Exception("unknown"))) from last_exc
-
-        items = payload if isinstance(payload, list) else [payload]
-        if len(items) != len(chunk):
-            raise RuntimeError(
-                f"Weather forecast service returned {len(items)} locations for {len(chunk)} requested points."
-            )
-        normalized = [_normalize_hourly_series(item) for item in items]
-        if any(not s["times"] or not s["wind_mph"] for s in normalized):
-            raise RuntimeError(
-                "Weather forecast data was incomplete for the selected timeframe. Please try again."
-            )
+        # Automatic zero-key fallback: MET Norway (api.met.no)
+        if normalized is None:
+            try:
+                normalized = _fetch_met_no_chunk(chunk)
+                used_fallback = True
+            except Exception as fallback_exc:
+                logger.warning("MET Norway fallback failed: %s", fallback_exc)
+                raise RuntimeError(_friendly_weather_error(fallback_exc)) from fallback_exc
 
         for b, ser in zip(chunk, normalized):
             ck = _cache_key("om_pt", f"{start_date}:{end_date}:{b[0]:.3f},{b[1]:.3f}")
             cache.set(ck, ser, timeout=2700)  # 45 min TTL
             series_by_bucket[b] = ser
 
-    return [series_by_bucket[b] for b in buckets]
+    source_label = (
+        "MET Norway Locationforecast (fallback)"
+        if used_fallback
+        else "Open-Meteo Hourly Forecast"
+    )
+    return [series_by_bucket[b] for b in buckets], source_label
 
 
 def _sample_series_at_time(series: dict[str, Any], target_utc: datetime) -> dict[str, float]:
@@ -491,7 +567,7 @@ def analyze_routes(
     grid_start_i = len(coord_list)
     coord_list.extend(grid_points)
 
-    weather_series_list = fetch_open_meteo_batch(coord_list, start_date, end_date)
+    weather_series_list, weather_source = fetch_open_meteo_batch(coord_list, start_date, end_date)
 
     # Assemble analyzed routes
     analyzed_routes: list[dict[str, Any]] = []
@@ -612,7 +688,7 @@ def analyze_routes(
             "sources": {
                 "routing": "OSRM (OpenStreetMap)",
                 "geocoding": "Photon / Nominatim (OpenStreetMap)",
-                "weather": "Open-Meteo Hourly Forecast",
+                "weather": weather_source,
             },
         },
     }
