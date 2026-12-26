@@ -116,15 +116,28 @@ function getHeatmapColorRamp(metric: HeatmapMetric): maplibregl.ExpressionSpecif
   ];
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function buildPopupHTML(cp: Checkpoint): string {
   const color = RISK_COLORS[cp.risk.key];
-  const etaStr = new Date(cp.eta_utc).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const etaStr = escapeHtml(
+    new Date(cp.eta_utc).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  );
   const tag = cp.is_origin ? "Origin · " : cp.is_destination ? "Destination · " : "";
+  const safeLabel = escapeHtml(cp.risk.label);
+  const safeReason = escapeHtml(cp.risk.reason);
   const escalated = cp.risk.load_escalated
     ? `<div style="margin-top:6px;padding:4px 8px;border-radius:6px;background:#fce8e6;border:1px solid #f5c2c0;color:#c5221f;font-size:10px;font-weight:600;">⚠ Load Escalation Applied</div>`
     : "";
@@ -133,7 +146,7 @@ function buildPopupHTML(cp: Checkpoint): string {
     <div style="min-width:205px;font-size:11px;line-height:1.45;color:#202124;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
         <strong style="font-size:12px;color:#202124;">${tag}Mile ${cp.mile.toFixed(0)}</strong>
-        <span style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:${color}1f;color:${color};border:1px solid ${color}44;">${cp.risk.label}</span>
+        <span style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:${color}1f;color:${color};border:1px solid ${color}44;">${safeLabel}</span>
       </div>
       <div style="color:#5f6368;margin-bottom:6px;">ETA: <span style="color:#202124;font-weight:600;">${etaStr}</span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-family:ui-monospace,monospace;font-size:10.5px;color:#5f6368;">
@@ -145,7 +158,7 @@ function buildPopupHTML(cp: Checkpoint): string {
         <div>Seg: <strong style="color:#202124;">${cp.segment_miles.toFixed(0)} mi</strong></div>
       </div>
       <div style="margin-top:6px;padding-top:6px;border-top:1px solid #dadce0;color:#1a73e8;font-size:10.5px;font-weight:500;">
-        ${cp.risk.reason}
+        ${safeReason}
       </div>
       ${escalated}
     </div>

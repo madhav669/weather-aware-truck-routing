@@ -174,7 +174,8 @@ def fetch_three_routes(
     try:
         candidates = _osrm_request(direct_str, alternatives=True)
     except Exception as exc:
-        raise RuntimeError(f"Routing service unavailable: {exc}") from exc
+        logger.warning("OSRM primary routing failed: %s", exc)
+        raise RuntimeError("Routing service is temporarily unavailable. Please try again.") from exc
 
     for idx, r in enumerate(candidates):
         coords = r.get("geometry", {}).get("coordinates", [])
