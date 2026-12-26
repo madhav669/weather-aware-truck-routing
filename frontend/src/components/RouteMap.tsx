@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import type {
   AnalyzedRoute,
   Checkpoint,
@@ -31,16 +31,27 @@ const ENDPOINTS_LAYER_ID = "endpoints-layer";
 
 const OPENFREEMAP_COLOR_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
+interface PointFeature {
+  type: "Feature";
+  properties: Record<string, unknown>;
+  geometry: { type: "Point"; coordinates: [number, number] };
+}
+
+interface PointFeatureCollection {
+  type: "FeatureCollection";
+  features: PointFeature[];
+}
+
 function buildHeatmapGeoJSON(
   heatmap: CorridorHeatmap | null,
   hourOffset: number,
   metric: HeatmapMetric
-): GeoJSON.FeatureCollection {
+): PointFeatureCollection {
   if (!heatmap || !heatmap.points.length) {
     return { type: "FeatureCollection", features: [] };
   }
 
-  const features: GeoJSON.Feature[] = [];
+  const features: PointFeature[] = [];
   for (const pt of heatmap.points) {
     const idx = Math.min(hourOffset, pt.risk.length - 1);
     let weight = 0;
@@ -281,7 +292,7 @@ export function RouteMap({
       });
 
       // Click route line to switch selected route
-      map.on("click", ROUTES_LINE_ID, (e) => {
+      map.on("click", ROUTES_LINE_ID, (e: maplibregl.MapLayerMouseEvent) => {
         const rid = e.features?.[0]?.properties?.id;
         if (typeof rid === "string") {
           onSelectRouteRef.current(rid);
@@ -381,24 +392,24 @@ export function RouteMap({
 
       const first = activeRoute.checkpoints[0];
       const last = activeRoute.checkpoints[activeRoute.checkpoints.length - 1];
+      const endpointFeatures: PointFeature[] = [];
+      if (first) {
+        endpointFeatures.push({
+          type: "Feature",
+          properties: { color: SPOTTER_MAP_COLORS.origin },
+          geometry: { type: "Point", coordinates: [first.lon, first.lat] },
+        });
+      }
+      if (last) {
+        endpointFeatures.push({
+          type: "Feature",
+          properties: { color: SPOTTER_MAP_COLORS.destination },
+          geometry: { type: "Point", coordinates: [last.lon, last.lat] },
+        });
+      }
       epSrc.setData({
         type: "FeatureCollection",
-        features: [
-          first
-            ? {
-                type: "Feature",
-                properties: { color: SPOTTER_MAP_COLORS.origin },
-                geometry: { type: "Point", coordinates: [first.lon, first.lat] },
-              }
-            : null,
-          last
-            ? {
-                type: "Feature",
-                properties: { color: SPOTTER_MAP_COLORS.destination },
-                geometry: { type: "Point", coordinates: [last.lon, last.lat] },
-              }
-            : null,
-        ].filter(Boolean) as GeoJSON.Feature[],
+        features: endpointFeatures,
       });
     } else {
       cpSrc.setData({ type: "FeatureCollection", features: [] });
