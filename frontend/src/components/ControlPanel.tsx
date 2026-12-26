@@ -107,18 +107,31 @@ export function ControlPanel({
 
       {/* Trip Inputs Section */}
       <div className="space-y-3.5 px-5 pb-5 pt-4">
-        <div className="flex flex-wrap gap-1.5">
-          {DEMO_PRESETS.map((preset) => (
-            <Button
-              key={preset.name}
-              variant="secondary"
-              size="sm"
-              onClick={() => onApplyPreset(preset)}
-              className="font-medium"
-            >
-              {preset.name}
-            </Button>
-          ))}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-[var(--m3-on-surface-variant)]">
+            Sample routes
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {DEMO_PRESETS.map((preset) => {
+              const isActive =
+                origin?.lat === preset.origin.lat &&
+                origin?.lon === preset.origin.lon &&
+                destination?.lat === preset.destination.lat &&
+                destination?.lon === preset.destination.lon;
+              return (
+                <Button
+                  key={preset.name}
+                  variant="secondary"
+                  active={isActive}
+                  size="sm"
+                  onClick={() => onApplyPreset(preset)}
+                  className="font-medium"
+                >
+                  {preset.name}
+                </Button>
+              );
+            })}
+          </div>
         </div>
 
         <LocationAutocomplete
