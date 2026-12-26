@@ -119,7 +119,7 @@ export default function App() {
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
 
   return (
-    <div className="flex h-dvh w-screen overflow-hidden bg-[var(--m3-surface)]">
+    <div className="fixed inset-0 flex overflow-hidden bg-[var(--m3-surface)]">
       {/* Desktop persistent sidebar */}
       <div className="hidden h-full md:block">
         <ControlPanel
@@ -143,52 +143,65 @@ export default function App() {
         />
       </div>
 
-      {/* Mobile slide-over drawer */}
-      {mobilePanelOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="h-full w-[min(90vw,360px)] shadow-2xl">
-            <ControlPanel
-              origin={origin}
-              destination={destination}
-              departureLocal={departureLocal}
-              loadWeightLb={loadWeightLb}
-              intervalMiles={intervalMiles}
-              loading={loading}
-              error={error}
-              routes={routes}
-              selectedRouteId={selectedRouteId}
-              onOriginChange={setOrigin}
-              onDestinationChange={setDestination}
-              onDepartureChange={setDepartureLocal}
-              onLoadWeightChange={setLoadWeightLb}
-              onIntervalChange={setIntervalMiles}
-              onAnalyze={() => void runAnalysis()}
-              onApplyPreset={handleApplyPreset}
-              onSelectRoute={(id) => {
-                setSelectedRouteId(id);
-                setMobilePanelOpen(false);
-              }}
-              onCloseMobile={() => setMobilePanelOpen(false)}
-            />
-          </div>
-          <button
-            type="button"
-            aria-label="Close route drawer"
-            onClick={() => setMobilePanelOpen(false)}
-            className="flex-1 bg-black/55 backdrop-blur-[2px]"
+      {/* Mobile slide-over drawer (always mounted for silky GPU slide animation) */}
+      <div
+        aria-hidden={!mobilePanelOpen}
+        className={`fixed inset-0 z-50 md:hidden ${
+          mobilePanelOpen ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+      >
+        <button
+          type="button"
+          tabIndex={mobilePanelOpen ? 0 : -1}
+          aria-label="Close route drawer"
+          onClick={() => setMobilePanelOpen(false)}
+          className={`absolute inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity duration-250 ${
+            mobilePanelOpen ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        <div
+          className={`absolute bottom-0 left-0 top-0 h-full w-[min(92vw,372px)] max-w-full shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            mobilePanelOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <ControlPanel
+            origin={origin}
+            destination={destination}
+            departureLocal={departureLocal}
+            loadWeightLb={loadWeightLb}
+            intervalMiles={intervalMiles}
+            loading={loading}
+            error={error}
+            routes={routes}
+            selectedRouteId={selectedRouteId}
+            onOriginChange={setOrigin}
+            onDestinationChange={setDestination}
+            onDepartureChange={setDepartureLocal}
+            onLoadWeightChange={setLoadWeightLb}
+            onIntervalChange={setIntervalMiles}
+            onAnalyze={() => void runAnalysis()}
+            onApplyPreset={handleApplyPreset}
+            onSelectRoute={(id) => {
+              setSelectedRouteId(id);
+              setMobilePanelOpen(false);
+            }}
+            onCloseMobile={() => setMobilePanelOpen(false)}
           />
         </div>
-      )}
+      </div>
 
       {/* Map Workspace */}
       <main className="relative h-full min-w-0 flex-1 overflow-hidden">
         {/* Compact mobile top bar */}
-        <header className="absolute left-3 right-3 top-3 z-20 flex items-center justify-between rounded-2xl bg-[var(--m3-brand-header)] px-3.5 py-2.5 text-white shadow-xl md:hidden">
+        <header
+          className="absolute left-3 right-3 z-20 flex items-center justify-between rounded-2xl bg-[var(--m3-brand-header)] px-3.5 py-2.5 text-white shadow-xl md:hidden"
+          style={{ top: "max(0.75rem, env(safe-area-inset-top, 0px))" }}
+        >
           <SpotterLogo inverted />
           <button
             type="button"
             onClick={() => setMobilePanelOpen(true)}
-            className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
+            className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white transition-all hover:bg-white/25 active:scale-95"
             aria-label="Open routes and filters"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />

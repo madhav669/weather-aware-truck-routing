@@ -302,14 +302,20 @@ test.describe("Spotter Weather-Aware Truck Routing — Deep E2E & Latency Suite"
     // Screenshot 1: full-screen mobile map + compact top header + compact bottom bar
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "05-mobile-map-390x844.png") });
 
-    // Open mobile slide-over drawer
+    // Open mobile slide-over drawer and verify ZERO horizontal overflow inside drawer
     await page.getByRole("button", { name: /Open routes and filters/i }).click();
     await expect(page.getByRole("heading", { name: "Route Options (3)" })).toBeVisible();
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(400);
+    const drawerOverflow = await page.evaluate(() => {
+      const aside = document.querySelector(".fixed aside");
+      return aside ? aside.scrollWidth > aside.clientWidth + 1 : false;
+    });
+    expect(drawerOverflow, "Mobile drawer horizontal overflow detected").toBe(false);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "06-mobile-drawer-390x844.png") });
 
     // Close via Escape
     await page.keyboard.press("Escape");
+    await page.waitForTimeout(350);
     await expect(page.getByRole("heading", { name: "Route Options (3)" })).toBeHidden();
   });
 

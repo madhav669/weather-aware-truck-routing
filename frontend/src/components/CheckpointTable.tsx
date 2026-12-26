@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { Badge } from "./ui";
 import type { AnalyzedRoute, Checkpoint } from "../types";
 import { RISK_COLORS } from "../types";
@@ -45,7 +45,11 @@ export function CheckpointTable({
         </div>
         <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--m3-on-surface-variant)]">
           <span>{expanded ? "Hide table" : "Show breakdown"}</span>
-          {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+          <ChevronUp
+            className={`h-3.5 w-3.5 transition-transform duration-200 ${
+              expanded ? "rotate-180" : "rotate-0"
+            }`}
+          />
         </div>
       </button>
 

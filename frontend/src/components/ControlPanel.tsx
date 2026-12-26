@@ -88,9 +88,12 @@ export function ControlPanel({
   const canAnalyze = Boolean(origin && destination) && !loading;
 
   return (
-    <aside className="flex h-full w-full flex-col overflow-y-auto border-r border-[var(--m3-outline)] bg-[var(--m3-surface-low)] md:w-[376px] md:shrink-0">
+    <aside className="drawer-scroll flex h-full w-full min-w-0 max-w-full flex-col overflow-y-auto border-r border-[var(--m3-outline)] bg-[var(--m3-surface-low)] md:w-[376px] md:shrink-0">
       {/* Brand Header */}
-      <div className="flex items-center justify-between bg-[var(--m3-brand-header)] px-5 py-3.5 text-[var(--m3-brand-on-header)]">
+      <div
+        className="sticky top-0 z-10 flex shrink-0 items-center justify-between bg-[var(--m3-brand-header)] px-4 pb-3.5 text-[var(--m3-brand-on-header)] md:px-5"
+        style={{ paddingTop: "max(0.875rem, env(safe-area-inset-top, 0px))" }}
+      >
         <SpotterLogo inverted />
         {onCloseMobile && (
           <Button
@@ -106,7 +109,7 @@ export function ControlPanel({
       </div>
 
       {/* Trip Inputs Section */}
-      <div className="space-y-3.5 px-5 pb-5 pt-4">
+      <div className="min-w-0 space-y-3.5 px-4 pb-5 pt-4 md:px-5">
         <div>
           <p className="mb-1.5 text-xs font-medium text-[var(--m3-on-surface-variant)]">
             Sample routes
@@ -150,7 +153,7 @@ export function ControlPanel({
           dotColor="var(--m3-spotter-coral)"
         />
 
-        <div>
+        <div className="min-w-0">
           <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
             Departure
           </label>
@@ -159,7 +162,7 @@ export function ControlPanel({
             aria-label="Departure date and time"
             value={departureLocal}
             onChange={(e) => onDepartureChange(e.target.value)}
-            className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-container)] px-3 text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)] [color-scheme:light]"
+            className="min-h-[42px] w-full min-w-0 max-w-full appearance-none rounded-xl bg-[var(--m3-surface-container)] px-3 text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)] [color-scheme:light]"
           />
         </div>
 
@@ -187,7 +190,7 @@ export function ControlPanel({
             onChange={(e) => onLoadWeightChange(Math.max(0, Number(e.target.value) || 0))}
             className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-container)] px-3 font-mono text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)]"
           />
-          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Quick cargo load presets">
+          <div className="grid min-w-0 grid-cols-4 gap-1" role="group" aria-label="Quick cargo load presets">
             {LOAD_PRESETS.map((p) => {
               const isSelected = loadWeightLb === p.value;
               return (
@@ -196,7 +199,7 @@ export function ControlPanel({
                   type="button"
                   title={p.title}
                   onClick={() => onLoadWeightChange(p.value)}
-                  className={`min-h-[30px] rounded-full border px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  className={`min-h-[32px] min-w-0 rounded-full border px-1 text-[10.5px] font-medium whitespace-nowrap transition-all active:scale-95 ${
                     isSelected
                       ? "border-[var(--m3-primary)] bg-[var(--m3-primary)] text-white shadow-sm"
                       : "border-[var(--m3-outline)] bg-[var(--m3-surface-container)] text-[var(--m3-on-surface-variant)] hover:border-[var(--m3-outline-strong)] hover:bg-white hover:text-[var(--m3-on-surface)]"
@@ -319,10 +322,11 @@ export function ControlPanel({
                   key={route.id}
                   type="button"
                   onClick={() => onSelectRoute(route.id)}
-                  className={`relative block w-full overflow-hidden rounded-2xl border p-3.5 text-left transition-all ${
+                  style={{ animationDelay: `${routes.indexOf(route) * 45}ms` }}
+                  className={`animate-route-in relative block w-full min-w-0 overflow-hidden rounded-2xl border p-3.5 text-left transition-all duration-150 active:scale-[0.985] ${
                     selected
                       ? "border-[var(--m3-primary)]/45 bg-[var(--m3-primary-container)] shadow-sm"
-                      : "border-[var(--m3-outline)] bg-[var(--m3-surface-container)] hover:border-[var(--m3-outline-strong)]"
+                      : "border-[var(--m3-outline)] bg-[var(--m3-surface-container)] hover:border-[var(--m3-outline-strong)] hover:shadow-xs"
                   }`}
                 >
                   <span
