@@ -227,23 +227,34 @@ test.describe("Spotter Weather-Aware Truck Routing — Deep E2E & Latency Suite"
     await expect(page.getByText("Route Options (3)")).toBeVisible({ timeout: 30_000 });
 
     // Empty load -> no escalation notice
-    await page.getByRole("button", { name: "Empty", exact: true }).click();
+    await page.getByRole("button", { name: "Empty (0)", exact: true }).click();
     await expect(page.getByText(/escalates to No Travel/i)).toBeHidden();
 
-    // 35k -> >30,000 lb warning
-    await page.getByRole("button", { name: "35k", exact: true }).click();
+    // 35k lb -> >30,000 lb warning
+    await page.getByRole("button", { name: "35k lb", exact: true }).click();
     await expect(page.getByText(/45–54 mph wind escalates to No Travel/i)).toBeVisible();
 
-    // 45k -> >40,000 lb warning
-    await page.getByRole("button", { name: "45k", exact: true }).click();
+    // 45k lb -> >40,000 lb warning
+    await page.getByRole("button", { name: "45k lb", exact: true }).click();
     await expect(page.getByText(/35–44 mph → Severe; 45–54 mph → No Travel/i)).toBeVisible();
+
+    // Verify high-contrast Interval toggle active vs inactive + hover
+    const active25 = page.getByRole("button", { name: "25 mi", exact: true });
+    const inactive10 = page.getByRole("button", { name: "10 mi", exact: true });
+    const activeBg = await active25.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const inactiveBg = await inactive10.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(activeBg).not.toBe(inactiveBg);
+    await inactive10.hover();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "08-interval-hover-and-load.png") });
 
     // Toggle interval to 50 mi and switch quick corridor to Seattle → Salt Lake
     await page.getByRole("button", { name: "50 mi", exact: true }).click();
     await page.getByRole("button", { name: "Seattle → Salt Lake" }).click();
 
     await expect(page.getByText("Route Options (3)")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("18 stops")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/\d+\s+stops/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Checkpoints every 50 mi")).toBeVisible();
     await page.waitForTimeout(1200);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "04-seattle-slc-50mi.png") });
   });

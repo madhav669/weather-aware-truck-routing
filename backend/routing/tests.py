@@ -177,3 +177,13 @@ class GeometryTests(SimpleTestCase):
         grid = build_corridor_grid([[[-105.0, 40.0], [-102.0, 41.0]]], target_points=48)
         self.assertGreater(len(grid), 15)
         self.assertLess(len(grid), 120)
+
+    def test_missing_weather_series_raises_guardrail(self):
+        from routing.services import _sample_series_at_time
+
+        dep = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+        with self.assertRaises(RuntimeError):
+            _sample_series_at_time(
+                {"times": [], "wind_mph": [], "gusts_mph": [], "rain_in_hr": [], "snow_in_hr": [], "temp_f": []},
+                dep,
+            )

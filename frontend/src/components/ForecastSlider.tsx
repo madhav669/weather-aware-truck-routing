@@ -82,18 +82,19 @@ export function ForecastSlider({
             Heatmap {showHeatmap ? "ON" : "OFF"}
           </Button>
 
-          <div className="flex items-center rounded-full border border-[var(--m3-outline)] bg-[var(--m3-surface-high)] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-full bg-[var(--m3-track)] p-0.5 ring-1 ring-inset ring-[var(--m3-outline-strong)]/60">
             {METRICS.map(({ key, label }) => {
               const active = metric === key;
               return (
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onMetricChange(key)}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
                     active
-                      ? "bg-[var(--m3-primary-container)] text-[var(--m3-primary)]"
-                      : "text-[var(--m3-on-surface-variant)] hover:text-[var(--m3-on-surface)]"
+                      ? "bg-[var(--m3-primary)] text-white shadow-sm"
+                      : "text-[var(--m3-on-surface-variant)] hover:bg-white/80 hover:text-[var(--m3-on-surface)]"
                   }`}
                 >
                   {label}

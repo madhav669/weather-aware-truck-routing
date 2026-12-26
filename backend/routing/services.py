@@ -299,7 +299,15 @@ def fetch_open_meteo_batch(
             raise RuntimeError(f"Weather forecast service unavailable: {exc}") from exc
 
         items = payload if isinstance(payload, list) else [payload]
+        if len(items) != len(chunk):
+            raise RuntimeError(
+                f"Weather forecast service returned {len(items)} locations for {len(chunk)} requested points."
+            )
         normalized = [_normalize_hourly_series(item) for item in items]
+        if any(not s["times"] or not s["wind_mph"] for s in normalized):
+            raise RuntimeError(
+                "Weather forecast data was incomplete for the selected timeframe. Please try again."
+            )
         cache.set(ck, normalized, timeout=900)  # 15 min cache
         results.extend(normalized)
 
@@ -309,8 +317,8 @@ def fetch_open_meteo_batch(
 def _sample_series_at_time(series: dict[str, Any], target_utc: datetime) -> dict[str, float]:
     """Pick the nearest hourly forecast slot (UTC) for a target timestamp."""
     times = series["times"]
-    if not times:
-        return {"wind_mph": 0.0, "gusts_mph": 0.0, "rain_in_hr": 0.0, "snow_in_hr": 0.0, "temp_f": 50.0}
+    if not times or not series["wind_mph"]:
+        raise RuntimeError("Missing hourly weather forecast series for checkpoint ETA.")
 
     # Open-Meteo timestamps are ISO strings like "2026-12-23T14:00" in UTC
     best_idx = 0

@@ -299,6 +299,8 @@ def _build_recommendation_reason(best: dict[str, Any], runner_up: dict[str, Any]
         return (
             f"Lowest average risk ({bs['avg_risk_score']:{fmt}} vs {rs['avg_risk_score']:{fmt}})"
         )
+    if bs["max_risk_level"] == 0 and rs["max_risk_level"] == 0:
+        return "All checkpoints clear (Low risk) — fastest route"
     return "Fastest travel time with tied weather risk"
 
 

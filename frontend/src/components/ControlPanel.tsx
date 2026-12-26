@@ -30,10 +30,10 @@ export const DEMO_PRESETS: DemoPreset[] = [
 ];
 
 const LOAD_PRESETS = [
-  { label: "Empty", value: 0 },
-  { label: "25k", value: 25000 },
-  { label: "35k", value: 35000 },
-  { label: "45k", value: 45000 },
+  { label: "Empty (0)", value: 0, title: "Unloaded trailer (0 lb)" },
+  { label: "25k lb", value: 25000, title: "25,000 lb — standard base wind rules" },
+  { label: "35k lb", value: 35000, title: "35,000 lb — >30k lb wind escalation active" },
+  { label: "45k lb", value: 45000, title: "45,000 lb — >40k lb wind escalation active" },
 ];
 
 const INTERVALS: (10 | 25 | 50)[] = [10, 25, 50];
@@ -88,7 +88,7 @@ export function ControlPanel({
   const canAnalyze = Boolean(origin && destination) && !loading;
 
   return (
-    <aside className="flex h-full w-full flex-col overflow-y-auto border-r border-[var(--m3-outline)] bg-[var(--m3-surface-low)] md:w-[372px] md:shrink-0">
+    <aside className="flex h-full w-full flex-col overflow-y-auto border-r border-[var(--m3-outline)] bg-[var(--m3-surface-low)] md:w-[376px] md:shrink-0">
       {/* Brand Header */}
       <div className="flex items-center justify-between bg-[var(--m3-brand-header)] px-5 py-3.5 text-[var(--m3-brand-on-header)]">
         <SpotterLogo inverted />
@@ -150,73 +150,99 @@ export function ControlPanel({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
-              Load weight (lb)
+        {/* Load Weight + Clearly Grouped Quick Presets */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="load-weight-input"
+              className="text-xs font-medium text-[var(--m3-on-surface-variant)]"
+            >
+              Cargo load weight (lb)
             </label>
-            <input
-              type="number"
-              aria-label="Load weight in pounds"
-              min={0}
-              max={120000}
-              step={1000}
-              value={loadWeightLb}
-              onChange={(e) => onLoadWeightChange(Math.max(0, Number(e.target.value) || 0))}
-              className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-high)] px-3 font-mono text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)]"
-            />
+            <span className="font-mono text-[11px] font-medium text-[var(--m3-on-surface)]">
+              {loadWeightLb.toLocaleString()} lb
+            </span>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--m3-on-surface-variant)]">
-              Interval
+          <input
+            id="load-weight-input"
+            type="number"
+            aria-label="Load weight in pounds"
+            min={0}
+            max={120000}
+            step={1000}
+            value={loadWeightLb}
+            onChange={(e) => onLoadWeightChange(Math.max(0, Number(e.target.value) || 0))}
+            className="min-h-[42px] w-full rounded-xl bg-[var(--m3-surface-container)] px-3 font-mono text-[13px] text-[var(--m3-on-surface)] ring-1 ring-inset ring-[var(--m3-outline)] outline-none transition-all focus:ring-2 focus:ring-[var(--m3-primary)]"
+          />
+          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Quick cargo load presets">
+            {LOAD_PRESETS.map((p) => {
+              const isSelected = loadWeightLb === p.value;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  title={p.title}
+                  onClick={() => onLoadWeightChange(p.value)}
+                  className={`min-h-[30px] rounded-full border px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? "border-[var(--m3-primary)] bg-[var(--m3-primary)] text-white shadow-sm"
+                      : "border-[var(--m3-outline)] bg-[var(--m3-surface-container)] text-[var(--m3-on-surface-variant)] hover:border-[var(--m3-outline-strong)] hover:bg-white hover:text-[var(--m3-on-surface)]"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          {loadWeightLb > 40000 && (
+            <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Active rule: 35–44 mph → Severe; 45–54 mph → No Travel</span>
+            </p>
+          )}
+          {loadWeightLb > 30000 && loadWeightLb <= 40000 && (
+            <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Active rule: 45–54 mph wind escalates to No Travel</span>
+            </p>
+          )}
+        </div>
+
+        {/* Full-Width High-Contrast Sampling Interval Toggle */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label className="text-xs font-medium text-[var(--m3-on-surface-variant)]">
+              Weather sampling interval
             </label>
-            <div className="grid min-h-[42px] grid-cols-3 rounded-full bg-[var(--m3-surface-high)] p-1 ring-1 ring-inset ring-[var(--m3-outline)]">
-              {INTERVALS.map((mi) => (
+            <span className="text-[11px] text-[var(--m3-on-surface-variant)]">
+              Checkpoints every {intervalMiles} mi
+            </span>
+          </div>
+          <div
+            role="group"
+            aria-label="Weather sampling interval"
+            className="grid min-h-[40px] grid-cols-3 gap-1 rounded-full bg-[var(--m3-track)] p-1 ring-1 ring-inset ring-[var(--m3-outline-strong)]/60"
+          >
+            {INTERVALS.map((mi) => {
+              const active = intervalMiles === mi;
+              return (
                 <button
                   key={mi}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onIntervalChange(mi)}
-                  className={`rounded-full text-[11px] font-medium transition-colors ${
-                    intervalMiles === mi
-                      ? "bg-[var(--m3-primary-container)] text-[var(--m3-primary)]"
-                      : "text-[var(--m3-on-surface-variant)] hover:text-[var(--m3-on-surface)]"
+                  className={`rounded-full text-xs font-semibold transition-all ${
+                    active
+                      ? "bg-[var(--m3-primary)] text-white shadow-sm"
+                      : "text-[var(--m3-on-surface-variant)] hover:bg-white/80 hover:text-[var(--m3-on-surface)]"
                   }`}
                 >
                   {mi} mi
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
-
-        {/* Load Weight Filter Chips */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {LOAD_PRESETS.map((p) => (
-            <Button
-              key={p.label}
-              variant="secondary"
-              active={loadWeightLb === p.value}
-              size="sm"
-              onClick={() => onLoadWeightChange(p.value)}
-              className="font-medium"
-            >
-              {p.label}
-            </Button>
-          ))}
-        </div>
-
-        {loadWeightLb > 40000 && (
-          <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>Active rule: 35–44 mph → Severe; 45–54 mph → No Travel</span>
-          </p>
-        )}
-        {loadWeightLb > 30000 && loadWeightLb <= 40000 && (
-          <p className="flex items-start gap-1.5 text-[11px] text-[var(--risk-moderate)]">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>Active rule: 45–54 mph wind escalates to No Travel</span>
-          </p>
-        )}
 
         <Button
           variant="primary"
@@ -319,8 +345,11 @@ export function ControlPanel({
                     <span className="font-mono text-xs text-[var(--m3-on-surface-variant)]">
                       {route.distance_miles.toFixed(0)} mi
                     </span>
-                    <span className="ml-auto font-mono text-[11px] text-[var(--m3-on-surface-variant)]">
-                      avg {s.avg_risk_score.toFixed(2)}
+                    <span
+                      className="ml-auto font-mono text-[11px] text-[var(--m3-on-surface-variant)]"
+                      title="Distance-weighted risk score (0 = Low, 1 = Moderate, 2 = High, 3 = Severe, 4 = No Travel)"
+                    >
+                      Risk {s.avg_risk_score.toFixed(2)}/4
                     </span>
                   </div>
 
@@ -340,19 +369,24 @@ export function ControlPanel({
                     )}
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-[var(--m3-on-surface-variant)]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-[var(--m3-on-surface-variant)]">
+                    <span className="font-medium text-[var(--risk-low)]">
+                      Low {s.low_miles.toFixed(0)} mi
+                    </span>
                     {s.no_travel_miles > 0 && (
                       <span className="font-semibold text-[var(--risk-no-travel)]">
                         No travel {s.no_travel_miles} mi
                       </span>
                     )}
-                    <span className={s.severe_miles > 0 ? "text-[var(--risk-severe)]" : ""}>
+                    <span className={s.severe_miles > 0 ? "font-semibold text-[var(--risk-severe)]" : ""}>
                       Sev {s.severe_miles}
                     </span>
-                    <span className={s.high_miles > 0 ? "text-[var(--risk-high)]" : ""}>
+                    <span className={s.high_miles > 0 ? "font-semibold text-[var(--risk-high)]" : ""}>
                       High {s.high_miles}
                     </span>
-                    <span>Mod {s.moderate_miles}</span>
+                    <span className={s.moderate_miles > 0 ? "font-medium text-[var(--risk-moderate)]" : ""}>
+                      Mod {s.moderate_miles}
+                    </span>
                   </div>
 
                   <p className="mt-1.5 text-[11px] text-[var(--m3-on-surface-variant)]">
@@ -370,11 +404,11 @@ export function ControlPanel({
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--m3-on-surface-variant)]">
           {(
             [
-              ["Low", RISK_COLORS.low],
-              ["Mod", RISK_COLORS.moderate],
-              ["High", RISK_COLORS.high],
-              ["Severe", RISK_COLORS.severe],
-              ["No Travel", RISK_COLORS.no_travel],
+              ["Low (0)", RISK_COLORS.low],
+              ["Mod (1)", RISK_COLORS.moderate],
+              ["High (2)", RISK_COLORS.high],
+              ["Sev (3)", RISK_COLORS.severe],
+              ["No Travel (4)", RISK_COLORS.no_travel],
             ] as const
           ).map(([label, color]) => (
             <span key={label} className="inline-flex items-center gap-1.5">

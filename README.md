@@ -113,8 +113,3 @@ Example request body for `POST /api/routes/analyze/`:
 
 ---
 
-## Loom Walkthrough Outline (5–10 min)
-1. **Intro & Demo** (1–2 min): Enter origin/destination (or pick a preset), departure time, load weight, and interval (`25 mi`). Show the 3 routes and why one is recommended.
-2. **Load Escalation & Interval Demo** (1–2 min): Toggle load weight between `Empty` and `45,000 lb`, switch between `10 / 25 / 50 mi`, show checkpoint popups & risk miles updating.
-3. **0–48h Corridor Heatmap** (1–2 min): Scrub and play the forecast slider; toggle `Combined Risk` / `Wind` / `Rain` / `Snow` to demonstrate 60fps smoothness.
-4. **Architecture & Risk Logic Walkthrough** (2–3 min): Show `backend/routing/risk.py`, `backend/routing/geometry.py`, batched Open-Meteo sampling in `services.py`, and passing unit tests.
