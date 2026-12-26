@@ -135,14 +135,19 @@ def geocode_search(query: str, limit: int = 6) -> list[dict[str, Any]]:
 # Routing (OSRM + deterministic offset-waypoint alternatives)
 # ---------------------------------------------------------------------------
 
+# Shared session for HTTP keep-alive pooling (big speedup on Render)
+_HTTP = requests.Session()
+_HTTP.headers.update({"User-Agent": USER_AGENT})
+
+
 def _osrm_request(coords_str: str, alternatives: bool = False) -> list[dict[str, Any]]:
     params = {
-        "overview": "full",
+        "overview": "simplified",
         "geometries": "geojson",
         "alternatives": "3" if alternatives else "false",
     }
     url = f"{OSRM_BASE_URL}/{coords_str}"
-    resp = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=15)
+    resp = _HTTP.get(url, params=params, timeout=12)
     resp.raise_for_status()
     data = resp.json()
     if data.get("code") != "Ok":
@@ -188,20 +193,28 @@ def fetch_three_routes(
         if len(raw_routes) >= 3:
             break
 
-    # If OSRM returned fewer than 3 distinct routes, deterministically probe offset waypoints
+    # If OSRM returned fewer than 3 distinct routes, probe offset waypoints IN PARALLEL
     if len(raw_routes) < 3:
-        for wp_lat, wp_lon in generate_offset_waypoints(origin_lat, origin_lon, dest_lat, dest_lon):
-            if len(raw_routes) >= 3:
-                break
+        candidates_wp = generate_offset_waypoints(origin_lat, origin_lon, dest_lat, dest_lon)
+
+        def _fetch_wp(wp: tuple[float, float]) -> dict[str, Any] | None:
+            wp_lat, wp_lon = wp
             via_str = f"{origin_lon},{origin_lat};{wp_lon},{wp_lat};{dest_lon},{dest_lat}"
             try:
                 via_routes = _osrm_request(via_str, alternatives=False)
+                return via_routes[0] if via_routes else None
             except Exception as exc:
                 logger.debug("Offset waypoint route failed (%s, %s): %s", wp_lat, wp_lon, exc)
+                return None
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            via_results = list(pool.map(_fetch_wp, candidates_wp))
+
+        for vr in via_results:
+            if len(raw_routes) >= 3:
+                break
+            if not vr:
                 continue
-            if not via_routes:
-                continue
-            vr = via_routes[0]
             coords = vr.get("geometry", {}).get("coordinates", [])
             if len(coords) < 2:
                 continue
@@ -282,11 +295,10 @@ def _friendly_weather_error(exc: Exception) -> str:
 
 def _fetch_met_no_point(lat: float, lon: float) -> dict[str, Any]:
     """Fetch and normalize hourly weather from MET Norway (zero-key global fallback)."""
-    resp = requests.get(
+    resp = _HTTP.get(
         MET_NO_URL,
-        params={"lat": f"{lat:.3f}", "lon": f"{lon:.3f}"},
-        headers={"User-Agent": USER_AGENT},
-        timeout=12,
+        params={"lat": f"{lat:.2f}", "lon": f"{lon:.2f}"},
+        timeout=10,
     )
     resp.raise_for_status()
     payload = resp.json()
@@ -343,10 +355,30 @@ def _fetch_met_no_point(lat: float, lon: float) -> dict[str, Any]:
 
 
 def _fetch_met_no_chunk(chunk: list[tuple[float, float]]) -> list[dict[str, Any]]:
-    """Fetch a chunk of coordinates from MET Norway concurrently."""
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(_fetch_met_no_point, lat, lon) for lat, lon in chunk]
-        return [f.result() for f in futures]
+    """Fetch a chunk of coordinates from MET Norway concurrently with coarser deduplication."""
+    # Round to 0.6° (~35 mi) for MET Norway fallback so a 1,000-mi corridor needs ~30 calls instead of ~120
+    coarse_buckets = [(round(lat / 0.6) * 0.6, round(lon / 0.6) * 0.6) for lat, lon in chunk]
+    unique_coarse = list(dict.fromkeys(coarse_buckets))
+
+    by_coarse: dict[tuple[float, float], dict[str, Any]] = {}
+    missing_coarse: list[tuple[float, float]] = []
+    for cb in unique_coarse:
+        ck = _cache_key("met_c", f"{cb[0]:.2f},{cb[1]:.2f}")
+        cached = cache.get(ck)
+        if cached is not None:
+            by_coarse[cb] = cached
+        else:
+            missing_coarse.append(cb)
+
+    if missing_coarse:
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            fetched = list(pool.map(lambda c: _fetch_met_no_point(c[0], c[1]), missing_coarse))
+        for cb, ser in zip(missing_coarse, fetched):
+            ck = _cache_key("met_c", f"{cb[0]:.2f},{cb[1]:.2f}")
+            cache.set(ck, ser, timeout=2700)
+            by_coarse[cb] = ser
+
+    return [by_coarse[cb] for cb in coarse_buckets]
 
 
 def fetch_open_meteo_batch(
@@ -384,7 +416,8 @@ def fetch_open_meteo_batch(
             missing_buckets.append(b)
 
     used_fallback = False
-    open_meteo_rate_limited = False
+    # Respect a 10-min circuit breaker cooldown when Open-Meteo rate-limits this host IP
+    open_meteo_rate_limited = bool(cache.get("om_429_cooldown"))
 
     for i in range(0, len(missing_buckets), batch_size):
         chunk = missing_buckets[i : i + batch_size]
@@ -406,16 +439,12 @@ def fetch_open_meteo_batch(
             }
 
             try:
-                resp = requests.get(
-                    OPEN_METEO_URL,
-                    params=params,
-                    headers={"User-Agent": USER_AGENT},
-                    timeout=14,
-                )
+                resp = _HTTP.get(OPEN_METEO_URL, params=params, timeout=10)
                 if resp.status_code == 429:
                     logger.warning(
-                        "Open-Meteo returned 429 (shared IP rate limit); switching to MET Norway fallback."
+                        "Open-Meteo returned 429 (shared IP rate limit); enabling 10-min cooldown & MET Norway fallback."
                     )
+                    cache.set("om_429_cooldown", True, timeout=600)
                     open_meteo_rate_limited = True
                 else:
                     resp.raise_for_status()
@@ -427,6 +456,7 @@ def fetch_open_meteo_batch(
                             normalized = cand
             except Exception as exc:
                 logger.warning("Open-Meteo batch failed (%s); switching to MET Norway fallback.", exc)
+                cache.set("om_429_cooldown", True, timeout=300)
                 open_meteo_rate_limited = True
 
         # Automatic zero-key fallback: MET Norway (api.met.no)
